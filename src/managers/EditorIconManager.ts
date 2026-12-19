@@ -228,6 +228,10 @@ export default class EditorIconManager extends IconManager {
 		const selection = titleEl.win.getSelection();
 		const isSelected = selection?.rangeCount
 			&& titleEl.contains(selection?.getRangeAt(0).startContainer);
+		const anchorNode = selection?.anchorNode;
+		const anchorOffset = selection?.anchorOffset ?? 0;
+		const focusNode = selection?.focusNode;
+		const focusOffset = selection?.focusOffset ?? 0;
 
 		// Remove wrapper if necessary
 		if (!this.plugin.settings.showTitleIcons || unloading) {
@@ -244,16 +248,20 @@ export default class EditorIconManager extends IconManager {
 			?? createDiv({ cls: 'iconic-title-wrapper' });
 		const iconEl = wrapperEl.find(':scope > .iconic-icon')
 			?? createDiv({ cls: 'iconic-icon' });
-		wrapperEl.append(iconEl, titleEl);
-		headerEl.prepend(wrapperEl);
+		// Move the title only when it is not already in place: moving a focused node
+		// takes the caret from it, and this runs on every vault modify
+		const isInPlace = titleEl.parentElement === wrapperEl
+			&& iconEl.nextElementSibling === titleEl
+			&& wrapperEl.parentElement === headerEl;
+		if (!isInPlace) {
+			wrapperEl.append(iconEl, titleEl);
+			headerEl.prepend(wrapperEl);
+		}
 
-		// Re-select title if necessary
-		if (isSelected) {
-			const range = titleEl.doc.createRange();
-			const selection = titleEl.win.getSelection();
-			range.selectNodeContents(titleEl);
-			selection?.removeAllRanges();
-			selection?.addRange(range);
+		// Restore the exact selection the move took away, so a fully highlighted
+		// new title stays highlighted (#144) and a caret stays where it was
+		if (isSelected && !isInPlace && anchorNode && focusNode) {
+			titleEl.win.getSelection()?.setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset);
 		}
 
 		// Get file and/or rule icon
